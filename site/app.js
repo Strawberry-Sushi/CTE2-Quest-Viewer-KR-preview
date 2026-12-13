@@ -11,6 +11,38 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
   };
 
+  // ------------------------------------------------------------ language
+  // Quest text comes from data/quests.json (English) or data/quests.ko.json (Korean); these are the viewer's own words.
+  const LANGS = ['ko', 'en'];
+  const LANG = LANGS.includes(store.get('lang')) ? store.get('lang') : 'ko';
+  const I18N = {
+    en: {
+      in: 'in {0}', repeatable: 'Repeatable', optional: 'Optional', amount: 'Amount: {0}', consumes: 'Consumes items',
+      killN: 'Kill {0} × {1}', reach: 'Reach {0}', task: '{0} task', clickTable: 'Click to see possible rewards',
+      auto: 'Claimed automatically', none: 'None', reqOne: 'Requires one of:', reqN: 'Requires {0} of:', req: 'Requires:',
+      unlocks: 'Unlocks:', noHits: 'No quests found', more: '{0} more… refine your search',
+      loadErr: 'Could not load quest data ({0}). Run tools/build.py first.', loading: 'Loading quest book…',
+      tasks: 'Tasks', rewards: 'Rewards', search: 'Search quests, items, mobs…', chapters: 'Chapters',
+      fit: 'Fit chapter to screen (F)', font: 'Toggle pixel font', close: 'Close (Esc)', prev: 'Previous page', next: 'Next page',
+      langBtn: '한', langTitle: '한국어로 보기',
+      types: { item: 'Item', kill: 'Kill', checkmark: 'Checkmark', advancement: 'Advancement', biome: 'Biome', dimension: 'Dimension', structure: 'Structure', stat: 'Stat', observation: 'Observation', location: 'Location', xp: 'XP' },
+      how: { choice: 'Choose one of these rewards', random: 'One random reward from this table', loot: 'Loot crate with rewards from this table', all_table: 'You get all of these rewards' },
+    },
+    ko: {
+      in: '{0} 챕터', repeatable: '반복 가능', optional: '선택', amount: '수량: {0}', consumes: '아이템 소모',
+      killN: '{0} {1}마리 처치', reach: '{0} 달성', task: '{0} 과제', clickTable: '클릭해서 받을 수 있는 보상 보기',
+      auto: '자동 수령', none: '없음', reqOne: '선행 퀘스트 (하나 이상):', reqN: '선행 퀘스트 ({0}개 이상):', req: '선행 퀘스트:',
+      unlocks: '해금:', noHits: '찾은 퀘스트가 없습니다', more: '{0}개 더 있음… 검색어를 좁혀 보세요',
+      loadErr: '퀘스트 데이터를 불러오지 못했습니다 ({0}). 먼저 tools/build.py를 실행하세요.', loading: '퀘스트 북 불러오는 중…',
+      tasks: '과제', rewards: '보상', search: '퀘스트, 아이템, 몹 검색…', chapters: '챕터',
+      fit: '챕터를 화면에 맞추기 (F)', font: '픽셀 글꼴 켜기/끄기', close: '닫기 (Esc)', prev: '이전 페이지', next: '다음 페이지',
+      langBtn: 'EN', langTitle: 'View in English',
+      types: { item: '아이템', kill: '처치', checkmark: '체크 표시', advancement: '발전 과제', biome: '생물 군계', dimension: '차원', structure: '구조물', stat: '통계', observation: '관찰', location: '위치', xp: '경험치' },
+      how: { choice: '이 중 하나를 골라 받습니다', random: '이 테이블에서 무작위 보상 하나', loot: '이 테이블의 보상이 든 전리품 상자', all_table: '이 보상을 모두 받습니다' },
+    },
+  }[LANG];
+  const tr = (k, ...a) => I18N[k].replace(/\{(\d)\}/g, (_, i) => a[i]);
+
   let DB, ICONS, questIndex = new Map(), dependents = new Map(), chapterById = new Map(), chapterByFile = new Map();
   let current = null;               // current chapter
   let view = { x: 0, y: 0, z: 1 };  // pan/zoom
@@ -205,10 +237,10 @@
   function questTip(q, chapter) {
     let h = `<div>${fmt(q.title)}</div>`;
     if (q.subtitle) h += `<div class="tt-sub">${fmt(q.subtitle)}</div>`;
-    if (chapter && chapter !== current) h += `<div class="tt-dim">in ${esc(plain(chapter.title))}</div>`;
+    if (chapter && chapter !== current) h += `<div class="tt-dim">${esc(tr('in', plain(chapter.title)))}</div>`;
     const flags = [];
-    if (q.repeatable) flags.push('Repeatable');
-    if (q.optional) flags.push('Optional');
+    if (q.repeatable) flags.push(tr('repeatable'));
+    if (q.optional) flags.push(tr('optional'));
     if (flags.length) h += `<div class="tt-dim">${flags.join(' · ')}</div>`;
     return h;
   }
@@ -396,31 +428,31 @@
     if (t.type === 'item' && t.item) {
       if (t.name !== t.item.name) h += `<div class="tt-sub">${fmt(t.item.name)}</div>`;
       if (t.item.extra) h += `<div class="tt-sub">${esc(t.item.extra)}</div>`;
-      if (t.item.count > 1) h += `<div class="tt-sub">Amount: ${t.item.count}</div>`;
-      if (t.consume) h += `<div class="tt-sub c6">Consumes items</div>`;
+      if (t.item.count > 1) h += `<div class="tt-sub">${tr('amount', t.item.count)}</div>`;
+      if (t.consume) h += `<div class="tt-sub c6">${tr('consumes')}</div>`;
       h += modName(t.item.id);
     } else if (t.type === 'kill') {
-      h += `<div class="tt-sub">Kill ${esc(t.entity)} × ${t.count}</div>`;
+      h += `<div class="tt-sub">${esc(tr('killN', t.entity, t.count))}</div>`;
     } else if (t.type === 'stat') {
-      h += `<div class="tt-sub">Reach ${t.count}</div>`;
+      h += `<div class="tt-sub">${tr('reach', t.count)}</div>`;
     } else if (t.detail) {
       h += `<div class="tt-sub">${fmt(t.detail)}</div>`;
     }
-    h += `<div class="tt-dim">${esc(taskTypeName(t.type))} task</div>`;
+    h += `<div class="tt-dim">${esc(tr('task', taskTypeName(t.type)))}</div>`;
     return h;
   }
-  const taskTypeName = ty => ({ item: 'Item', kill: 'Kill', checkmark: 'Checkmark', advancement: 'Advancement', biome: 'Biome', dimension: 'Dimension', structure: 'Structure', stat: 'Stat', observation: 'Observation', location: 'Location', xp: 'XP' }[ty] || ty);
+  const taskTypeName = ty => I18N.types[ty] || ty;
 
   function rewardTip(r) {
     let h = `<div>${fmt(r.name)}</div>`;
     if (r.type === 'item' && r.item) {
       if (r.name !== r.item.name) h += `<div class="tt-sub">${fmt(r.item.name)}</div>`;
       if (r.item.extra) h += `<div class="tt-sub">${esc(r.item.extra)}</div>`;
-      if (r.item.count > 1) h += `<div class="tt-sub">Amount: ${r.item.count}</div>`;
+      if (r.item.count > 1) h += `<div class="tt-sub">${tr('amount', r.item.count)}</div>`;
       h += modName(r.item.id);
     }
-    if (r.table) h += `<div class="tt-dim">Click to see possible rewards</div>`;
-    if (r.auto) h += `<div class="tt-dim">Claimed automatically</div>`;
+    if (r.table) h += `<div class="tt-dim">${tr('clickTable')}</div>`;
+    if (r.auto) h += `<div class="tt-dim">${tr('auto')}</div>`;
     return h;
   }
 
@@ -452,22 +484,22 @@
     $('.qv-icon', p).replaceChildren(iconEl(q.icon, 'pixel'));
     $('#qv-title').innerHTML = fmt(q.title);
     const flags = $('.qv-flags', p); flags.innerHTML = '';
-    if (q.repeatable) flags.append(el('span', 'flag', 'Repeatable'));
-    if (q.optional) flags.append(el('span', 'flag', 'Optional'));
+    if (q.repeatable) flags.append(el('span', 'flag', tr('repeatable')));
+    if (q.optional) flags.append(el('span', 'flag', tr('optional')));
 
     const ts = $('.qv-slots.tasks', p); ts.innerHTML = '';
     for (const t of q.tasks) {
       const badge = t.type === 'checkmark' ? 'assets/gui/accept_gray.png' : null;
       ts.append(slot(t.icon, t.type === 'item' ? t.item?.count : t.count, taskTip(t), { badge }));
     }
-    if (!q.tasks.length) ts.append(el('span', 'none mc', 'None'));
+    if (!q.tasks.length) ts.append(el('span', 'none mc', tr('none')));
 
     const rs = $('.qv-slots.rewards', p); rs.innerHTML = '';
     for (const r of q.rewards) {
       const onClick = r.table && DB.tables[r.table] ? () => openTable(r) : null;
       rs.append(slot(r.icon, r.type === 'item' ? r.item?.count : 0, rewardTip(r), { onClick, badge: r.table ? 'assets/gui/money_bag.png' : null, badgeCls: 'tbl' }));
     }
-    if (!q.rewards.length) rs.append(el('span', 'none mc', 'None'));
+    if (!q.rewards.length) rs.append(el('span', 'none mc', tr('none')));
 
     $('.qv-subtitle', p).innerHTML = fmt(q.subtitle);
     qvPages = renderDescription(q.description);
@@ -484,9 +516,9 @@
       links.forEach(l => row.append(l));
       deps.append(row);
     };
-    const reqLabel = q.depMode === 'one_completed' || q.minDeps === 1 ? 'Requires one of:' : q.minDeps > 1 ? `Requires ${q.minDeps} of:` : 'Requires:';
+    const reqLabel = q.depMode === 'one_completed' || q.minDeps === 1 ? tr('reqOne') : q.minDeps > 1 ? tr('reqN', q.minDeps) : tr('req');
     addRow(reqLabel, 'req', q.deps);
-    addRow('Unlocks:', 'for', dependents.get(id) || []);
+    addRow(tr('unlocks'), 'for', dependents.get(id) || []);
 
     qv.hidden = false;
     $('.qv-body', p).scrollTop = 0;
@@ -524,7 +556,7 @@
     const p = tv.querySelector('.tv-panel');
     $('h3', p).innerHTML = fmt(tab.title);
     const total = tab.rewards.reduce((s, x) => s + (x.weight || 0), 0) || 1;
-    const how = { choice: 'Choose one of these rewards', random: 'One random reward from this table', loot: 'Loot crate with rewards from this table', all_table: 'You get all of these rewards' }[r.type] || '';
+    const how = I18N.how[r.type] || '';
     $('.tv-sub', p).textContent = how;
     const list = $('.tv-list', p); list.innerHTML = '';
     for (const x of tab.rewards) {
@@ -564,7 +596,7 @@
     markSearchMatches();
     results.innerHTML = '';
     activeResult = -1;
-    if (!hits.length) results.append(el('div', 'sr-empty', 'No quests found'));
+    if (!hits.length) results.append(el('div', 'sr-empty', tr('noHits')));
     for (const h of hits.slice(0, 80)) {
       const b = el('button', 'sr');
       b.append(iconEl(h.q.icon, 'pixel'));
@@ -581,7 +613,7 @@
       b.onclick = () => { results.hidden = true; openQuest(h.q.id); };
       results.append(b);
     }
-    if (hits.length > 80) results.append(el('div', 'sr-empty', `${hits.length - 80} more… refine your search`));
+    if (hits.length > 80) results.append(el('div', 'sr-empty', tr('more', hits.length - 80)));
     results.hidden = false;
   }
   function markSearchMatches() {
@@ -639,6 +671,25 @@
     store.set('pixel-font', document.documentElement.classList.contains('pixel') ? '1' : '0');
   };
   if (store.get('pixel-font') !== '0') document.documentElement.classList.add('pixel');
+  const langBtn = $('#lang-btn');
+  langBtn.textContent = I18N.langBtn;
+  langBtn.title = langBtn.ariaLabel = I18N.langTitle;
+  langBtn.onclick = () => {
+    store.set('lang', LANG === 'ko' ? 'en' : 'ko');
+    location.reload();  // the hash keeps the open chapter/quest
+  };
+  // static page text
+  document.documentElement.lang = LANG;
+  $('#loading').textContent = tr('loading');
+  $('.qv-label.tasks').textContent = tr('tasks');
+  $('.qv-label.rewards').textContent = tr('rewards');
+  $('#search').placeholder = tr('search');
+  $('#menu-btn').title = tr('chapters');
+  $('#fit-btn').title = tr('fit');
+  $('#font-btn').title = tr('font');
+  $('.qv-close').title = tr('close');
+  $('.pg-prev').ariaLabel = tr('prev');
+  $('.pg-next').ariaLabel = tr('next');
   viewport.addEventListener('pointerdown', () => document.body.classList.remove('drawer'));
   addEventListener('keydown', e => {
     if (e.target === search) return;
@@ -661,7 +712,8 @@
   addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (qv.hidden) fit(); }, 150); });
 
   // ------------------------------------------------------------ boot
-  fetch('data/quests.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
+  const load = url => fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  (LANG === 'en' ? load('data/quests.json') : load(`data/quests.${LANG}.json`).catch(() => load('data/quests.json'))).then(data => {
     DB = data;
     ICONS = new Set(DB.icons);
     for (const c of DB.chapters) {
@@ -681,6 +733,6 @@
     route();
     $('#loading').hidden = true;
   }).catch(err => {
-    $('#loading').textContent = 'Could not load quest data (' + err.message + '). Run tools/build.py first.';
+    $('#loading').textContent = tr('loadErr', err.message);
   });
 })();

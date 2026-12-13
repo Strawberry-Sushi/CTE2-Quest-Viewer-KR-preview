@@ -1,4 +1,5 @@
-"""Turn source/ (SNBT quests + lang + names) into site/data/quests.json.
+"""Turn source/ (SNBT quests + lang + names) into site/data/quests.json (English)
+and, when source/lang/ko_kr.json exists, site/data/quests.ko.json (Korean).
 
 Needs only the files in this repo, so it also runs in CI:
 
@@ -14,7 +15,7 @@ import snbt  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, 'source')
-OUT = os.path.join(ROOT, 'site', 'data', 'quests.json')
+DATA = os.path.join(ROOT, 'site', 'data')
 
 KEY_RE = re.compile(r'^\{([a-z0-9_.\-]+)\}$', re.I)
 
@@ -26,11 +27,50 @@ def load_json(path, default):
     return default
 
 
-lang = load_json(os.path.join(SOURCE, 'lang', 'extra_en_us.json'), {})
-lang.update(load_json(os.path.join(SOURCE, 'lang', 'en_us.json'), {}))
-names = load_json(os.path.join(SOURCE, 'names.json'), {})
-ICONS = set(names.get('icons', []))
-TEXTURES = set(names.get('textures', []))
+EN_LANG = load_json(os.path.join(SOURCE, 'lang', 'extra_en_us.json'), {})
+EN_LANG.update(load_json(os.path.join(SOURCE, 'lang', 'en_us.json'), {}))
+EN_NAMES = load_json(os.path.join(SOURCE, 'names.json'), {})
+ICONS = set(EN_NAMES.get('icons', []))
+TEXTURES = set(EN_NAMES.get('textures', []))
+
+# Words build.py makes up itself when a quest gives no title.
+STRINGS = {
+    'en': {'kill': 'Kill {}', 'checkmark': 'Checkmark', 'visit': 'Visit {}', 'find': 'Find {}',
+           'choice': 'Choose one: ', 'random': 'Random: ', 'loot': 'Loot crate: ', 'all_table': 'All of: ',
+           'table': 'Reward table', 'xp': '{} XP', 'levels': '{} Levels', 'advancement': 'Advancement',
+           'quest': 'Quest', 'quests': 'Quests'},
+    'ko': {'kill': '{} 처치', 'checkmark': '체크 표시', 'visit': '{} 방문', 'find': '{} 찾기',
+           'choice': '하나 선택: ', 'random': '무작위: ', 'loot': '전리품 상자: ', 'all_table': '모두 획득: ',
+           'table': '보상 테이블', 'xp': '경험치 {}', 'levels': '{} 레벨', 'advancement': '발전 과제',
+           'quest': '퀘스트', 'quests': '퀘스트'},
+}
+
+# Set per language by use_locale().
+lang, names, inline, S = EN_LANG, EN_NAMES, {}, STRINGS['en']
+
+
+def merge_names(base, over):
+    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in base.items()}
+    for g, d in over.items():
+        if g == 'advancements':
+            for a, e in d.items():
+                out.setdefault(g, {})[a] = {**out.get(g, {}).get(a, {}), **e}
+        elif isinstance(d, dict):
+            out.setdefault(g, {}).update(d)
+    return out
+
+
+def use_locale(loc):
+    """Point the lookups at one language. Korean falls back to English for anything untranslated."""
+    global lang, names, inline, S
+    S = STRINGS[loc]
+    if loc == 'en':
+        lang, names, inline = EN_LANG, EN_NAMES, {}
+        return
+    lang = dict(EN_LANG)
+    lang.update(load_json(os.path.join(SOURCE, 'lang', 'ko_kr.json'), {}))
+    names = merge_names(EN_NAMES, load_json(os.path.join(SOURCE, 'names_ko.json'), {}))
+    inline = load_json(os.path.join(SOURCE, 'lang', 'ko_kr_inline.json'), {})
 
 
 def t(s):
@@ -41,7 +81,7 @@ def t(s):
     if m and m.group(1) in lang:
         # lang values are Java format strings in-game, so '%%' shows as '%'
         return lang[m.group(1)].replace('%%', '%')
-    return s
+    return inline.get(s, s)
 
 
 def tlist(v):
@@ -72,6 +112,7 @@ def item_ref(v, count=None):
         disp = tag.get('display') or {}
         nm = disp.get('Name')
         if isinstance(nm, str):
+            nm = inline.get(nm, nm)
             try:
                 j = json.loads(nm)
                 out['name'] = j.get('text') if isinstance(j, dict) else str(j)
@@ -119,12 +160,12 @@ def task_out(task, tables):
     elif ty == 'kill':
         ent = task.get('entity', '')
         en = names.get('entities', {}).get(ent) or pretty(ent)
-        o['name'] = title or f'Kill {en}'
+        o['name'] = title or S['kill'].format(en)
         o['count'] = task.get('value', 1)
         o['entity'] = en
         icon = icon or {'item': 'minecraft:diamond_sword'}
     elif ty == 'checkmark':
-        o['name'] = title or 'Checkmark'
+        o['name'] = title or S['checkmark']
         icon = icon or {'gui': 'accept_gray'}
     elif ty == 'advancement':
         a = names.get('advancements', {}).get(task.get('advancement', ''), {})
@@ -133,14 +174,14 @@ def task_out(task, tables):
         icon = icon or (a.get('icon') and {'item': a['icon']})
     elif ty == 'biome':
         b = task.get('biome', '')
-        o['name'] = title or 'Visit ' + (names.get('biomes', {}).get(b) or pretty(b))
+        o['name'] = title or S['visit'].format(names.get('biomes', {}).get(b) or pretty(b))
     elif ty == 'dimension':
         d = task.get('dimension', '')
-        o['name'] = title or 'Visit ' + (names.get('dimensions', {}).get(d) or pretty(d))
+        o['name'] = title or S['visit'].format(names.get('dimensions', {}).get(d) or pretty(d))
     elif ty == 'structure':
         icon = icon or {'item': 'minecraft:compass'}
         s = task.get('structure', '')
-        o['name'] = title or 'Find ' + (names.get('structures', {}).get(s) or pretty(s))
+        o['name'] = title or S['find'].format(names.get('structures', {}).get(s) or pretty(s))
     elif ty == 'stat':
         o['name'] = title or pretty(task.get('stat'))
         icon = icon or {'item': 'minecraft:paper'}
@@ -166,15 +207,14 @@ def reward_out(r, tables):
         tid = format(tid & 0xFFFFFFFFFFFFFFFF, '016X') if isinstance(tid, int) else str(tid)
         o['table'] = tid
         tab = tables.get(tid)
-        label = {'choice': 'Choose one: ', 'random': 'Random: ', 'loot': 'Loot crate: ', 'all_table': 'All of: '}[ty]
-        o['name'] = title or label + (tab['title'] if tab else 'Reward table')
+        o['name'] = title or S[ty] + (tab['title'] if tab else S['table'])
         icon = icon or (tab and tab.get('icon'))
     elif ty in ('xp', 'xp_levels'):
-        o['name'] = title or f"{r.get('xp', r.get('xp_levels', 0))} {'XP' if ty == 'xp' else 'Levels'}"
+        o['name'] = title or S['xp' if ty == 'xp' else 'levels'].format(r.get('xp', r.get('xp_levels', 0)))
         icon = icon or {'item': 'minecraft:experience_bottle'}
     elif ty == 'advancement':
         a = names.get('advancements', {}).get(r.get('advancement', ''), {})
-        o['name'] = title or a.get('title') or 'Advancement'
+        o['name'] = title or a.get('title') or S['advancement']
     else:  # command, custom, ...
         o['name'] = title or pretty(ty)
     if r.get('auto') == 'enabled' or r.get('auto') == 'invisible':
@@ -183,7 +223,8 @@ def reward_out(r, tables):
     return o
 
 
-def main():
+def build(loc, out_path):
+    use_locale(loc)
     qdir = os.path.join(SOURCE, 'quests')
     data = snbt.load(os.path.join(qdir, 'data.snbt'))
     groups_raw = snbt.load(os.path.join(qdir, 'chapter_groups.snbt')).get('chapter_groups', [])
@@ -232,7 +273,7 @@ def main():
             rewards = [reward_out(x, tables) for x in q.get('rewards', [])]
             title = t(q.get('title'))
             if not title:
-                title = tasks[0]['name'] if tasks else (rewards[0]['name'] if rewards else 'Quest')
+                title = tasks[0]['name'] if tasks else (rewards[0]['name'] if rewards else S['quest'])
             icon = icon_ref(q.get('icon'))
             if not icon:
                 icon = next((x['icon'] for x in tasks if x.get('icon')), None) \
@@ -294,7 +335,7 @@ def main():
     out = {
         'siteTitle': cfg.get('siteTitle') or 'Quests',
         'packName': cfg.get('packName') or '',
-        'title': t(data.get('title')) or 'Quests',
+        'title': t(data.get('title')) or S['quests'],
         'icon': icon_ref(data.get('icon')),
         'groups': [{'id': g['id'], 'title': t(g.get('title'))} for g in groups_raw],
         'chapters': chapters,
@@ -305,11 +346,19 @@ def main():
             'quests': sum(len(c['quests']) for c in chapters),
         },
     }
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, 'w', encoding='utf-8') as f:
+    if loc != 'en' and cfg.get('siteTitle_' + loc):
+        out['siteTitle'] = cfg['siteTitle_' + loc]
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
-    print(f"wrote {os.path.relpath(OUT, ROOT)}: {out['stats']['chapters']} chapters, "
+    print(f"wrote {os.path.relpath(out_path, ROOT)}: {out['stats']['chapters']} chapters, "
           f"{out['stats']['quests']} quests, {len(tables)} reward tables")
+
+
+def main():
+    build('en', os.path.join(DATA, 'quests.json'))
+    if os.path.isfile(os.path.join(SOURCE, 'lang', 'ko_kr.json')):
+        build('ko', os.path.join(DATA, 'quests.ko.json'))
 
 
 if __name__ == '__main__':
