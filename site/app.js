@@ -719,7 +719,8 @@
   // ------------------------------------------------------------ boot
   // The CDN has been seen serving an empty copy of a data file, so retry past the cache, then fall back to the other language.
   const fetchJson = (url, opts) => fetch(url, opts).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-  const load = url => fetchJson(url).catch(() => fetchJson(url + '?t=' + Date.now(), { cache: 'reload' }));
+  // 'no-cache' asks the server each visit (a cheap 304 when unchanged), so an update shows without waiting out the browser cache
+  const load = url => fetchJson(url, { cache: 'no-cache' }).catch(() => fetchJson(url + '?t=' + Date.now(), { cache: 'reload' }));
   const files = LANG === 'en' ? ['data/quests.json', 'data/quests.ko.json'] : [`data/quests.${LANG}.json`, 'data/quests.json'];
   load(files[0]).catch(() => load(files[1])).then(data => {
     DB = data;
