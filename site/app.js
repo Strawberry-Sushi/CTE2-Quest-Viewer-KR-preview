@@ -21,7 +21,7 @@
       killN: 'Kill {0} × {1}', reach: 'Reach {0}', task: '{0} task', clickTable: 'Click to see possible rewards',
       auto: 'Claimed automatically', none: 'None', reqOne: 'Requires one of:', reqN: 'Requires {0} of:', req: 'Requires:',
       unlocks: 'Unlocks:', noHits: 'No quests found', more: '{0} more… refine your search',
-      loadErr: 'Could not load quest data ({0}). Run tools/build.py first.', loading: 'Loading quest book…',
+      loadErr: 'Could not load the quest book. Please try again in a moment.', retry: 'Reload', errDetail: 'Error: {0}', loading: 'Loading quest book…',
       tasks: 'Tasks', rewards: 'Rewards', search: 'Search quests, items, mobs…', chapters: 'Chapters',
       fit: 'Fit chapter to screen (F)', font: 'Toggle pixel font', close: 'Close (Esc)', prev: 'Previous page', next: 'Next page',
       langBtn: '한', langTitle: '한국어로 보기',
@@ -33,7 +33,7 @@
       killN: '{0} {1}마리 처치', reach: '{0} 달성', task: '{0} 과제', clickTable: '클릭해서 받을 수 있는 보상 보기',
       auto: '자동 수령', none: '없음', reqOne: '선행 퀘스트 (하나 이상):', reqN: '선행 퀘스트 ({0}개 이상):', req: '선행 퀘스트:',
       unlocks: '해금:', noHits: '찾은 퀘스트가 없습니다', more: '{0}개 더 있음… 검색어를 좁혀 보세요',
-      loadErr: '퀘스트 데이터를 불러오지 못했습니다 ({0}). 먼저 tools/build.py를 실행하세요.', loading: '퀘스트 북 불러오는 중…',
+      loadErr: '퀘스트 북을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', retry: '새로고침', errDetail: '오류: {0}', loading: '퀘스트 북 불러오는 중…',
       tasks: '과제', rewards: '보상', search: '퀘스트, 아이템, 몹 검색…', chapters: '챕터',
       fit: '챕터를 화면에 맞추기 (F)', font: '픽셀 글꼴 켜기/끄기', close: '닫기 (Esc)', prev: '이전 페이지', next: '다음 페이지',
       langBtn: 'EN', langTitle: 'View in English',
@@ -712,8 +712,11 @@
   addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (qv.hidden) fit(); }, 150); });
 
   // ------------------------------------------------------------ boot
-  const load = url => fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-  (LANG === 'en' ? load('data/quests.json') : load(`data/quests.${LANG}.json`).catch(() => load('data/quests.json'))).then(data => {
+  // The CDN has been seen serving an empty copy of a data file, so retry past the cache, then fall back to the other language.
+  const fetchJson = (url, opts) => fetch(url, opts).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  const load = url => fetchJson(url).catch(() => fetchJson(url + '?t=' + Date.now(), { cache: 'reload' }));
+  const files = LANG === 'en' ? ['data/quests.json', 'data/quests.ko.json'] : [`data/quests.${LANG}.json`, 'data/quests.json'];
+  load(files[0]).catch(() => load(files[1])).then(data => {
     DB = data;
     ICONS = new Set(DB.icons);
     for (const c of DB.chapters) {
@@ -733,6 +736,10 @@
     route();
     $('#loading').hidden = true;
   }).catch(err => {
-    $('#loading').textContent = tr('loadErr', err.message);
+    const box = $('#loading');
+    const b = el('button', 'retry-btn', ''); b.textContent = tr('retry'); b.onclick = () => location.reload();
+    const d = el('div', 'err-detail', ''); d.textContent = tr('errDetail', err.message);
+    const w = el('div', 'load-err', ''); w.append(tr('loadErr'), el('br'), b, d);
+    box.replaceChildren(w);
   });
 })();

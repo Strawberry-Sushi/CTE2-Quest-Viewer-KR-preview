@@ -208,3 +208,6 @@ button { font: inherit; color: inherit; }
   .qv-col + .qv-col { border-left: 0; border-top: 1px solid rgba(0,0,0,.6); }
   .overlay { padding: 8px; }
 }
+#loading .load-err { text-align: center; padding: 0 20px; }
+#loading .retry-btn { margin-top: 10px; padding: 4px 14px; border: 1px solid var(--border); background: rgba(255,255,255,.08); color: var(--text); font: 14px var(--font-ui); cursor: pointer; }
+#loading .err-detail { margin-top: 6px; font-size: 11px; color: var(--text-dim); font-family: var(--font-ui); }
