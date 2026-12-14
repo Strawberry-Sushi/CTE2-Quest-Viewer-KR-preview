@@ -66,7 +66,12 @@
   }
   function iconEl(icon, cls = '') {
     const url = iconUrl(icon);
-    if (url) { const i = el('img', cls); i.src = url; i.alt = ''; i.loading = 'lazy'; i.draggable = false; return i; }
+    if (url) {
+      const i = el('img', cls); i.src = url; i.alt = ''; i.loading = 'lazy'; i.draggable = false;
+      // a flaky mobile connection or CDN hiccup can break an icon; try once more past the cache
+      i.onerror = () => { i.onerror = null; i.src = url + '?r=' + Date.now(); };
+      return i;
+    }
     const d = el('span', 'noicon ' + cls, '?');
     return d;
   }
@@ -729,7 +734,7 @@
     }
     document.title = DB.siteTitle;
     $('.pack-title').innerHTML = fmt(DB.title);
-    const pi = $('.pack-icon'); const u = iconUrl(DB.icon); if (u) pi.src = u; else pi.remove();
+    const pi = $('.pack-icon'); const u = iconUrl(DB.icon); if (u) { pi.onerror = () => { pi.onerror = null; pi.src = u + '?r=' + Date.now(); }; pi.src = u; } else pi.remove();
     buildChapterList();
     buildSearchIndex();
     search.value = '';  // browsers restore old input on reload
